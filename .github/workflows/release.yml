@@ -1,0 +1,46 @@
+name: release
+
+on:
+  push:
+    tags: ['v[0-9]*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v7
+      - uses: microsoft/setup-msbuild@v3
+
+      - name: Build
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory dist | Out-Null
+          $targets = [ordered]@{ x64 = 'amd64'; ARM64 = 'arm64'; x86 = 'i386' }
+          foreach ($platform in $targets.Keys) {
+            msbuild sysrun.sln /m /nologo /v:minimal /p:Configuration=Release /p:Platform=$platform "/p:OutDir=$PWD/build/$platform/"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            Copy-Item "build/$platform/sysrun.exe" "dist/sysrun-$($targets[$platform]).exe"
+          }
+
+      - name: Check that the binaries are static
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $dumpbin = & $vswhere -latest -products * -find 'VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe' | Select-Object -Last 1
+          foreach ($exe in Get-ChildItem dist/*.exe) {
+            $deps = & $dumpbin /nologo /dependents $exe.FullName
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            $deps
+            if ($deps -match '(vcruntime|msvcp|ucrtbase|api-ms-win-crt)\S*\.dll') {
+              throw "$($exe.Name) depends on the C/C++ runtime DLLs"
+            }
+          }
+
+      - name: Create release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create $env:GITHUB_REF_NAME --verify-tag --generate-notes --title $env:GITHUB_REF_NAME dist/sysrun-amd64.exe dist/sysrun-arm64.exe dist/sysrun-i386.exe
