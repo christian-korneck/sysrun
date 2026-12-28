@@ -13,5 +13,6 @@
 #include <Windows.h>
 #include <WtsApi32.h>
 #include <UserEnv.h>
+#include <consoleapi.h>
 #include <string>
 #include <assert.h>

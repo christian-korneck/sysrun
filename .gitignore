@@ -240,3 +240,9 @@ ModelManifest.xml
 
 # FAKE - F# Make
 .fake/
+
+# sysrun built binary (copied to repo root for local use)
+/sysrun.exe
+
+# project-local assistant notes, not part of the source
+/CLAUDE.md
